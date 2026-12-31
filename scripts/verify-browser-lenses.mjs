@@ -1,4 +1,8 @@
 import { chromium } from "playwright";
+// Permite executar a mesma bateria no preview local ou no GitHub Pages.
+const baseURL = new URL(process.env.LENSES_BASE_URL || "http://127.0.0.1:8123/");
+if (!baseURL.pathname.endsWith("/")) baseURL.pathname += "/";
+const target = (path = "") => new URL(path, baseURL).href;
 const browser=await chromium.launch({headless:true,...(process.env.LENSES_CHROME?{executablePath:process.env.LENSES_CHROME}:{channel:"chrome"}),args:["--no-sandbox","--disable-dev-shm-usage"]});
 const contexts=[{name:"desktop",viewport:{width:1440,height:900}}];
 let fail=0;
@@ -45,7 +49,7 @@ for(const c of contexts){
     return state();
   };
   try{
-   await page.goto("http://127.0.0.1:8123/casev2/bellamazon/",{waitUntil:"domcontentloaded",timeout:30000});
+   await page.goto(target("casev2/bellamazon/"),{waitUntil:"domcontentloaded",timeout:30000});
    await page.waitForSelector(".bella-mosaic-scroll-space.is-story-ready");
    await page.evaluate(()=>document.fonts.ready);
    const initial=await meta();
@@ -89,7 +93,7 @@ for(const c of contexts){
  const reducedContext=await browser.newContext({viewport:c.viewport,reducedMotion:"reduce"});
  const reducedPage=await reducedContext.newPage();
  try{
-   await reducedPage.goto("http://127.0.0.1:8123/casev2/bellamazon/",{waitUntil:"domcontentloaded",timeout:30000});
+   await reducedPage.goto(target("casev2/bellamazon/"),{waitUntil:"domcontentloaded",timeout:30000});
    await reducedPage.waitForSelector(".bella-mosaic-viewport.is-native");
    const reduced=await reducedPage.evaluate(()=>({
      sticky:document.querySelector(".bella-mosaic-scroll-space").classList.contains("is-story-ready"),
@@ -105,7 +109,7 @@ for(const c of contexts){
  const context=await browser.newContext({viewport:c.viewport,reducedMotion:"no-preference"});
  const page=await context.newPage();let errors=[];page.on("pageerror",e=>errors.push(e.message));
  try{
-  await page.goto("http://127.0.0.1:8123/",{waitUntil:"domcontentloaded",timeout:30000});
+  await page.goto(target(),{waitUntil:"domcontentloaded",timeout:30000});
   await page.waitForTimeout(5000);
   const video=await page.evaluate(()=>{
    const v=document.querySelector("#heroVideo");

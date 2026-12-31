@@ -1,0 +1,20 @@
+name: Verificar Lenses publicado
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright client
+        run: npm install --no-save playwright@1.56.1
+      - name: Test published Home and Bellamazon
+        env:
+          LENSES_BASE_URL: https://idedigitalbr.github.io/site-lenses/
+        run: node scripts/verify-browser-lenses.mjs
