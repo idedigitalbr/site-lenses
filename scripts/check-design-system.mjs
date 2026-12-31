@@ -116,7 +116,12 @@ check(bell.includes('bella-story-device') &&
       bell.includes('data-media-type="drone"') &&
       bell.includes('bella-mosaic-tile--concept'),
       'Bellamazon: tipos audiovisuais, stories ou conceitos da galeria ausentes');
-check(bell.includes('bellamazon-mosaic.css?v=8') && bell.includes('bellamazon-mosaic.js?v=10'),
+for (const file of ['gsap.min.js','ScrollTrigger.min.js']) {
+  const vendor='assets/vendor/gsap-3.13.0/'+file;
+  check(bell.includes('../../'+vendor) && fs.existsSync(path.join(process.cwd(),vendor)),
+    'Bellamazon: biblioteca de movimento local ausente '+file);
+}
+check(bell.includes('bellamazon-mosaic.css?v=11') && bell.includes('bellamazon-mosaic.js?v=11'),
       'Bellamazon: cache da galeria não atualizado');
 const sectionOfSolutions = bell.indexOf('<section class="bell-s5 bella-reuse-results"');
 const solutionsEnd = bell.indexOf('</section>', sectionOfSolutions);
@@ -147,11 +152,11 @@ for (const href of Array.from(bell.matchAll(/\b(?:href|src|poster)\s*=\s*["']([^
         'Bellamazon: arquivo local inexistente ' + cleaned);
 }
 const mosaicJS = read('assets/bellamazon-mosaic.js');
-check(mosaicJS.includes('const desktop=!reduced&&') &&
+check(mosaicJS.includes('desktop=!reduced&&desktopQuery.matches') &&
       mosaicJS.includes('trigger={start:0,end:1,progress:0,refresh:sync}') &&
-      mosaicJS.includes('window.addEventListener("scroll",schedule,{passive:true})') &&
+      mosaicJS.includes('window.addEventListener("scroll",schedule,{passive:true,signal})') &&
       mosaicJS.includes('space.dataset.scrollDriver="native"') &&
-      mosaicJS.includes('window.addEventListener("scroll",schedule,{passive:true})') &&
+      mosaicJS.includes('Math.exp(-dt/85)') &&
       !mosaicJS.includes('pin:section') && !mosaicJS.includes('pinSpacing:true') &&
       mosaicJS.includes('prefers-reduced-motion: reduce'),
       'Bellamazon: a animação deve usar sticky e scroll nativo, nunca GSAP pin');
@@ -172,7 +177,7 @@ const mosaicCSS = read('assets/bellamazon-mosaic.css');
 check(mosaicCSS.includes('.bella-mosaic-scroll-space.is-story-ready') &&
       mosaicCSS.includes('.bella-mosaic-story-stage') &&
       mosaicCSS.includes('position:sticky!important') &&
-      mosaicCSS.includes('clamp(3800px,480svh,5600px)') &&
+      mosaicCSS.includes('clamp(5600px,800svh,9000px)') &&
       mosaicCSS.includes('overflow-x:clip!important'),
       'Bellamazon: faltam palco sticky e CSS do morph sem afetar o scroll nativo');
 check(mosaicCSS.includes('bella-mosaic-past-wash') &&
