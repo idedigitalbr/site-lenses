@@ -1517,7 +1517,7 @@
 </style>
   <!-- Contrato tipográfico canônico após CSS legado do case -->
   <link rel="stylesheet" href="../../assets/typography.css?v=20261016-type48">
-  <link rel="stylesheet" href="../../assets/bellamazon-mosaic.css?v=8">
+  <link rel="stylesheet" href="../../assets/bellamazon-mosaic.css?v=11">
   <link rel="stylesheet" href="../../assets/bellamazon-dashboard.css?v=3">
 </head>
 <body class="bella-case">
@@ -2073,9 +2073,9 @@
 
 
   <!-- GSAP + ScrollTrigger exclusivos das novas seções. O site segue funcional sem CDN. -->
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
-  <script src="../../assets/bellamazon-mosaic.js?v=10" defer></script>
+  <script src="../../assets/vendor/gsap-3.13.0/gsap.min.js" defer></script>
+  <script src="../../assets/vendor/gsap-3.13.0/ScrollTrigger.min.js" defer></script>
+  <script src="../../assets/bellamazon-mosaic.js?v=11" defer></script>
   <script src="../../assets/bellamazon-dashboard.js?v=2" defer></script>
   <script>
   /* Bellamazon V2 S2-S5 Motion · transform/opacity, sem scroll-jacking. */
@@ -2119,7 +2119,7 @@
         {trigger:".bell-s2",items:".bell-s2-copy, .bell-s2-player, .bella-reuse-video__followup",x:0,y:32,stagger:.22,duration:1.25},
         {trigger:".bell-s4",items:".bell-s4-visual, .bell-s4-copy, .bella-reuse-challenge__points > div",x:0,y:45,stagger:.21,duration:1.25},
         // S5: entrada agora dirigida exclusivamente pelo mosaico sticky.
-        // O mosaico horizontal tem seu próprio controlador GSAP.
+        // O mosaico horizontal tem seu próprio controlador de scroll nativo.
       ];
       if(window.gsap && window.ScrollTrigger){
         const gsap=window.gsap;

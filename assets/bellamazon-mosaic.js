@@ -1,6 +1,6 @@
-/* Bellamazon / LENSES — transição editorial scroll-driven v8
+/* Bellamazon / LENSES — transição editorial scroll-driven v11
    Reutiliza os quatro cards, painéis .bella-mosaic-info, galeria de fotos e
-   timeline existentes. Sticky CSS nativo; GSAP ScrollTrigger só observa.
+   timeline existentes. Sticky CSS nativo, interpolação temporal e GSAP apenas no modo móvel.
    Nunca utiliza pin, pin-spacer, captura do wheel ou novos assets. */
 (() => {
  "use strict";
@@ -105,9 +105,13 @@
   });
 
   section.dataset.mosaicInit="1";
-  const gsap=window.gsap,ST=window.ScrollTrigger;
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const desktop=!reduced&&matchMedia("(min-width:1024px)").matches;
+  const gsap=window.gsap;
+  const motionQuery=matchMedia("(prefers-reduced-motion: reduce)");
+  const desktopQuery=matchMedia("(min-width:1024px)");
+  let reduced=motionQuery.matches;
+  let desktop=!reduced&&desktopQuery.matches;
+  let modeController, mobileObserver, scrollFrame=0, resumeTimer=0;
+  const clones=[];
   const cap=x=>Math.max(0,Math.min(1,x));
   const portion=(x,a,b)=>cap((x-a)/(b-a));
   const ease=x=>{const p=cap(x);return p*p*(3-2*p);};
@@ -127,16 +131,26 @@
   };
   const weights=[1,1,1,1];
   const total=weights.reduce((a,b)=>a+b,0);
-  let trigger=null,chapter=-1,panelWidth=1,auto=null,manualTween=null,resume=null;
+  let trigger=null,chapter=-1,panelWidth=1,auto=null,manualTween=null;
   let visible=false,focusInside=false,hovering=false,paused=false,interacting=false;
-  let px=0,drag=false,touching=false,lastX=0,startX=0,startY=0,resizeRAF=0;
+  let drag=false,touching=false,lastX=0,startX=0,startY=0,resizeRAF=0;
   let currentProgress=0;
   const mobile={auto:0,manual:0};
-  const setX=gsap&&!reduced?gsap.quickSetter(track,"x","px"):
-    value=>{track.style.transform="translate3d("+value+"px,0,0)";};
-  const relativeRect=(el)=>{
+  const setX=value=>{track.style.transform="translate3d("+value+"px,0,0)";};
+  // Geometria estável do card: não ler o retângulo já escalado no frame anterior.
+  const relativeRect=el=>{
+    let x=0,y=0,node=el;
+    while(node&&node!==stage){x+=node.offsetLeft;y+=node.offsetTop;node=node.offsetParent;}
+    if(node===stage)return {x,y,w:el.offsetWidth,h:el.offsetHeight};
     const a=el.getBoundingClientRect(),b=stage.getBoundingClientRect();
     return {x:a.left-b.left,y:a.top-b.top,w:a.width,h:a.height};
+  };
+  let cardRects=[],stageWidth=0,stageHeight=0,viewportWidth=0;
+  const measure=()=>{
+    cardRects=cards.map(relativeRect);
+    stageWidth=stage.clientWidth;stageHeight=stage.clientHeight;
+    viewportWidth=viewport.clientWidth;
+    panelWidth=Math.max(1,panels[0].offsetWidth||viewportWidth);
   };
   const interpolateRect=(a,b,t)=>{
     const p=ease(t),lerp=(v,w)=>v+(w-v)*p;
@@ -231,13 +245,13 @@
       painted,fillAtLeft
     );
     const fg=colorLerp("#ffffff","#202a44",whiten*(1-fillAtLeft));
-    const target=relativeRect(cards[idx]);
-    const centerW=Math.min(stage.clientWidth*.47,515);
-    const centerH=Math.min(stage.clientHeight*.83,700);
-    const center={x:(stage.clientWidth-centerW)/2,y:(stage.clientHeight-centerH)/2,
+    const target=cardRects[idx]||relativeRect(cards[idx]);
+    const centerW=Math.min(stageWidth*.47,515);
+    const centerH=Math.min(stageHeight*.83,700);
+    const center={x:(stageWidth-centerW)/2,y:(stageHeight-centerH)/2,
       w:centerW,h:centerH};
-    const leftW=Math.max(300,stage.clientWidth*.34-16);
-    const left={x:8,y:8,w:leftW,h:stage.clientHeight-63};
+    const leftW=Math.max(300,stageWidth*.34-16);
+    const left={x:8,y:8,w:leftW,h:stageHeight-63};
     const rect=interpolateRect(
       interpolateRect(target,center,grown),
       left,split
@@ -305,9 +319,8 @@
     section.inert=fadeGallery<.25;
     // Com o clone do card à frente, só as imagens são reveladas no mosaico.
     viewport.style.clipPath="inset(0 0 0 "+(100-100*galleryIn)+"%)";
-    panelWidth=Math.max(1,panels[0].getBoundingClientRect().width||viewport.clientWidth);
     // Mídias percorrem toda a largura adicional do painel, sem trecho morto.
-    const travel=Math.max(0,panelWidth-viewport.clientWidth);
+    const travel=Math.max(0,panelWidth-viewportWidth);
     const pan=ease(portion(t,.43,.93))*travel;
     setX(-idx*panelWidth-pan);
     photoSet.forEach((set,i)=>{
@@ -350,10 +363,11 @@
   };
   cards.forEach((card,i)=>card.addEventListener("click",()=>choose(i,"intro")));
   steps.forEach((step,i)=>step.addEventListener("click",()=>choose(i)));
-  prev.addEventListener("click",()=>choose(desktop?Math.max(0,decode(currentProgress).idx-1):
-    Math.max(0,Math.floor(wrap(mobile.auto+mobile.manual,panelWidth*4)/panelWidth)-1)));
-  next.addEventListener("click",()=>choose(desktop?Math.min(3,decode(currentProgress).idx+1):
-    Math.min(3,Math.floor(wrap(mobile.auto+mobile.manual,panelWidth*4)/panelWidth)+1)));
+  const activeChapter=()=>desktop?decode(currentProgress).idx:
+    Math.min(3,Math.floor((viewport.classList.contains("is-native")?viewport.scrollLeft:
+      wrap(mobile.auto+mobile.manual,panelWidth*4))/panelWidth));
+  prev.addEventListener("click",()=>choose(activeChapter()-1));
+  next.addEventListener("click",()=>choose(activeChapter()+1));
 
   if(leftArrow&&rightArrow){
     section.addEventListener("pointermove",event=>{
@@ -382,57 +396,62 @@
   const setupMobile=()=>{
     if(desktop)return;
     // O layout original responsivo continua em fluxo normal e usa o mesmo track.
-    panelWidth=Math.max(1,panels[0].getBoundingClientRect().width||viewport.clientWidth);
+    measure();
+    const signal=modeController.signal;
     if(!gsap||reduced){
       viewport.classList.add("is-native");
       if(toggle)toggle.hidden=true;
-      viewport.addEventListener("scroll",()=>{
+      const update=()=>{
         const pos=viewport.scrollLeft,idx=Math.min(3,Math.floor(pos/panelWidth));
         progressBar(idx,portion(pos,idx*panelWidth,(idx+1)*panelWidth));
-      },{passive:true});
+        cards.forEach((card,i)=>card.setAttribute("aria-pressed",String(i===idx)));
+      };
+      viewport.addEventListener("scroll",update,{passive:true,signal});
+      update();
       return;
     }
     for(const p of panels){
       const clone=p.cloneNode(true);
       clone.setAttribute("aria-hidden","true");clone.inert=true;
       clone.querySelectorAll("img").forEach(img=>{img.alt="";img.loading="lazy";});
-      track.appendChild(clone);
+      track.appendChild(clone);clones.push(clone);
     }
     auto=gsap.fromTo(mobile,{auto:0},{
       auto:panelWidth*4,repeat:-1,duration:panelWidth*4/20,
       ease:"none",paused:true,onUpdate:renderMobile
     });
     if("IntersectionObserver" in window){
-      new IntersectionObserver(entries=>{
+      mobileObserver=new IntersectionObserver(entries=>{
         visible=entries.some(e=>e.isIntersecting);syncMobile();
-      },{threshold:0,rootMargin:"80px"}).observe(section);
+      },{threshold:0,rootMargin:"80px"});
+      mobileObserver.observe(section);
     }else visible=true;
-    section.addEventListener("mouseenter",()=>{hovering=true;syncMobile();});
-    section.addEventListener("mouseleave",()=>{hovering=false;syncMobile();});
-    section.addEventListener("focusin",()=>{focusInside=true;syncMobile();});
+    section.addEventListener("mouseenter",()=>{hovering=true;syncMobile();},{signal});
+    section.addEventListener("mouseleave",()=>{hovering=false;syncMobile();},{signal});
+    section.addEventListener("focusin",()=>{focusInside=true;syncMobile();},{signal});
     section.addEventListener("focusout",()=>{
       focusInside=section.contains(document.activeElement);syncMobile();
-    });
-    document.addEventListener("visibilitychange",syncMobile);
+    },{signal});
+    document.addEventListener("visibilitychange",syncMobile,{signal});
     viewport.addEventListener("touchstart",e=>{
       if(e.touches.length!==1)return;
       startX=lastX=e.touches[0].clientX;startY=e.touches[0].clientY;
       touching=true;drag=false;
-    },{passive:true});
+    },{passive:true,signal});
     viewport.addEventListener("touchmove",e=>{
       if(!touching||e.touches.length!==1)return;
       const x=e.touches[0].clientX,dx=x-startX,dy=e.touches[0].clientY-startY;
       if(!drag&&Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*1.2)drag=true;
       if(drag){interacting=true;syncMobile();mobile.manual+=lastX-x;renderMobile();}
       lastX=x;
-    },{passive:true});
+    },{passive:true,signal});
     const done=()=>{
       touching=false;
-      if(drag&&gsap)gsap.delayedCall(1.4,()=>{interacting=false;syncMobile();});
+      if(drag){clearTimeout(resumeTimer);resumeTimer=setTimeout(()=>{interacting=false;syncMobile();},1400);}
       drag=false;
     };
-    viewport.addEventListener("touchend",done,{passive:true});
-    viewport.addEventListener("touchcancel",done,{passive:true});
+    viewport.addEventListener("touchend",done,{passive:true,signal});
+    viewport.addEventListener("touchcancel",done,{passive:true,signal});
   };
   if(toggle)toggle.addEventListener("click",()=>{
     paused=!paused;
@@ -445,38 +464,90 @@
     syncMobile();
   });
 
-  if(desktop){
+  // O scroll segue nativo, mas o movimento visual converge em alguns frames
+  // (inclusive ao rolar para trás). Não há captura de wheel nem pin do GSAP.
+  const setupDesktop=()=>{
     if(toggle)toggle.hidden=true;
     panelInfo.forEach(info=>info.setAttribute("aria-hidden","true"));
     space.classList.add("is-story-ready");
-    // Driver determinístico de scroll NATIVO; sem mudanças de pin/refresh do GSAP.
-    // Preserva renderDesktop() e toda a direção de arte da transição original.
     space.dataset.scrollDriver="native";
-    let queued=0;
+    const signal=modeController.signal;
+    let lastTime=0;
     const sync=()=>{
       const start=space.getBoundingClientRect().top+window.scrollY;
-      const distance=Math.max(1,space.offsetHeight-stage.getBoundingClientRect().height);
-      trigger.start=start;
-      trigger.end=start+distance;
+      const distance=Math.max(1,space.offsetHeight-stage.offsetHeight);
+      trigger.start=start;trigger.end=start+distance;
       trigger.progress=cap((window.scrollY-start)/distance);
-      renderDesktop(trigger.progress);
     };
     trigger={start:0,end:1,progress:0,refresh:sync};
-    const schedule=()=>{
-      if(queued)return;
-      queued=requestAnimationFrame(()=>{queued=0;sync();});
+    measure();sync();renderDesktop(trigger.progress);
+    const tick=now=>{
+      scrollFrame=0;
+      if(signal.aborted)return;
+      sync();
+      const dt=Math.min(64,lastTime?now-lastTime:16);
+      lastTime=now;
+      const delta=trigger.progress-currentProgress;
+      const next=Math.abs(delta)<.00035?trigger.progress:
+        currentProgress+delta*(1-Math.exp(-dt/85));
+      if(next!==currentProgress)renderDesktop(next);
+      if(next!==trigger.progress)scrollFrame=requestAnimationFrame(tick);
+      else lastTime=0;
     };
-    window.addEventListener("scroll",schedule,{passive:true});
-    window.addEventListener("resize",schedule,{passive:true});
-    requestAnimationFrame(sync);
-    if(document.fonts?.ready)document.fonts.ready.then(schedule);
-  }else setupMobile();
+    const schedule=()=>{
+      if(!signal.aborted&&!scrollFrame)scrollFrame=requestAnimationFrame(tick);
+    };
+    trigger.refresh=()=>{measure();sync();renderDesktop(currentProgress);schedule();};
+    window.addEventListener("scroll",schedule,{passive:true,signal});
+    window.addEventListener("resize",()=>trigger?.refresh(),{passive:true,signal});
+    if(document.fonts?.ready)document.fonts.ready.then(()=>{if(!signal.aborted)trigger?.refresh();});
+    // Ao voltar de uma aba em segundo plano ou do cache do navegador,
+    // sincronizar com o scroll real, sem reanimar capítulos fora da tela.
+    const resync=()=>{if(signal.aborted||document.hidden)return;measure();sync();renderDesktop(trigger.progress);};
+    document.addEventListener("visibilitychange",resync,{signal});
+    window.addEventListener("pageshow",resync,{signal});
+  };
+  const resetMode=()=>{
+    modeController?.abort();
+    mobileObserver?.disconnect();mobileObserver=null;
+    cancelAnimationFrame(scrollFrame);scrollFrame=0;
+    clearTimeout(resumeTimer);
+    auto?.kill();manualTween?.kill();auto=manualTween=null;
+    clones.splice(0).forEach(el=>el.remove());
+    space.classList.remove("is-story-ready");delete space.dataset.scrollDriver;
+    viewport.classList.remove("is-native");viewport.scrollLeft=0;
+    [overview,section,viewport,track,morph,...cards,...photoSet.flat()].forEach(el=>el.removeAttribute("style"));
+    photoSet.flat().forEach(el=>el.querySelector("img")?.style.removeProperty("transform"));
+    cards.forEach(el=>{
+      el.classList.remove("is-story-past","is-active");
+      el.querySelector("h3")?.style.removeProperty("color");
+      el.querySelector("p")?.style.removeProperty("color");
+    });
+    panelInfo.forEach(el=>el.removeAttribute("aria-hidden"));
+    section.querySelectorAll(".bella-mosaic-edge,.bella-mosaic-progress").forEach(el=>el.removeAttribute("style"));
+    overview.inert=section.inert=false;
+    morph.setAttribute("aria-hidden","true");
+    morph.replaceChildren();chapter=-1;
+    trigger=null;mobile.auto=mobile.manual=0;
+    visible=focusInside=hovering=interacting=touching=drag=false;
+    if(toggle)toggle.hidden=false;
+  };
+  const switchMode=()=>{
+    if(modeController)resetMode();
+    reduced=motionQuery.matches;
+    desktop=!reduced&&desktopQuery.matches;
+    modeController=new AbortController();
+    if(desktop)setupDesktop();else setupMobile();
+  };
+  switchMode();
+  desktopQuery.addEventListener("change",switchMode);
+  motionQuery.addEventListener("change",switchMode);
   if("ResizeObserver" in window){
     new ResizeObserver(()=>{
       cancelAnimationFrame(resizeRAF);
       resizeRAF=requestAnimationFrame(()=>{
-        if(desktop&&trigger){trigger.refresh();renderDesktop(trigger.progress);}
-        else{panelWidth=Math.max(1,panels[0].getBoundingClientRect().width||viewport.clientWidth);}
+        if(desktop&&trigger)trigger.refresh();
+        else measure();
       });
     }).observe(stage);
   }
